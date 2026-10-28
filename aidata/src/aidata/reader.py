@@ -5,6 +5,7 @@ import json
 import struct
 import zlib
 from collections import OrderedDict
+import threading
 
 import numpy as np
 
@@ -22,6 +23,7 @@ class AIDATAReader:
         self.path = str(path)
         self.cache_size = cache_size
         self._cache = OrderedDict()
+        self._lock = threading.RLock() 
         self.cache_hits = 0
         self.cache_misses = 0
         self._file = None
@@ -253,7 +255,12 @@ class AIDATAReader:
             raise InvalidAIDATAFile("Trailing data after compressed payload")
         return out
 
+
     def _read_chunk(self, chunk_id):
+        with self._lock:
+            return self._read_chunk_locked(chunk_id)
+
+    def _read_chunk_locked(self, chunk_id):
         if self._file is None:
             raise ValueError("Reader is closed")
         if chunk_id in self._cache:
@@ -298,6 +305,51 @@ class AIDATAReader:
         if len(self._cache) > self.cache_size:
             self._cache.popitem(last=False)
         return result
+#    def _read_chunk(self, chunk_id):
+#        if self._file is None:
+#            raise ValueError("Reader is closed")
+#        if chunk_id in self._cache:
+#            self.cache_hits += 1
+#            value = self._cache.pop(chunk_id)
+#            self._cache[chunk_id] = value
+#            return value
+#
+#        self.cache_misses += 1
+#        c = self.index[chunk_id]
+#        self._file.seek(c["x_offset"])
+#        x_data = self._file.read(c["x_size"])
+#        y_data = self._file.read(c["y_size"])
+#        if len(x_data) != c["x_size"] or len(y_data) != c["y_size"]:
+#            raise InvalidAIDATAFile(f"Truncated data in chunk {chunk_id}")
+#
+#        try:
+#            if self._decompressor:
+#                x_data = self._decompress_bounded(x_data, c["x_raw_size"])
+#                y_data = self._decompress_bounded(y_data, c["y_raw_size"])
+#        except Exception as exc:
+#            raise InvalidAIDATAFile(f"Failed to decompress chunk {chunk_id}: {exc}") from exc
+#
+#        if len(x_data) != c["x_raw_size"] or len(y_data) != c["y_raw_size"]:
+#            raise InvalidAIDATAFile(f"Unexpected decompressed size in chunk {chunk_id}")
+#        if zlib.crc32(x_data) & 0xFFFFFFFF != int(c["x_crc32"]):
+#            raise InvalidAIDATAFile(f"X checksum mismatch in chunk {chunk_id}")
+#        if zlib.crc32(y_data) & 0xFFFFFFFF != int(c["y_crc32"]):
+#            raise InvalidAIDATAFile(f"Y checksum mismatch in chunk {chunk_id}")
+#
+#        try:
+#            n = int(c["end"] - c["start"])
+#            x_shape = (n, *tuple(int(v) for v in self.metadata["x_shape"][1:]))
+#            y_shape = (n, *tuple(int(v) for v in self.metadata["y_shape"][1:]))
+#            X = np.frombuffer(x_data, dtype=np.dtype(self.metadata["x_dtype"])).reshape(x_shape)
+#            y = np.frombuffer(y_data, dtype=np.dtype(self.metadata["y_dtype"])).reshape(y_shape)
+#        except Exception as exc:
+#            raise InvalidAIDATAFile(f"Invalid array payload in chunk {chunk_id}") from exc
+#
+#        result = (X, y)
+#        self._cache[chunk_id] = result
+#       if len(self._cache) > self.cache_size:
+#            self._cache.popitem(last=False)
+#        return result 
 
     def __getitem__(self, index):
         if not isinstance(index, (int, np.integer)):

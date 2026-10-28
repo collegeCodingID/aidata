@@ -26,6 +26,13 @@ class AIDATAWriter:
     def __init__(self, path):
         self.path = Path(path)
 
+
+    @staticmethod
+    def _current_umask() -> int:
+        mask = os.umask(0)
+        os.umask(mask)
+        return mask
+
     @staticmethod
     def _canonical_metadata_bytes(metadata: dict) -> bytes:
         return json.dumps(
@@ -178,7 +185,8 @@ class AIDATAWriter:
                 ))
                 f.flush()
                 os.fsync(f.fileno())
-
+                
+            os.chmod(tmp_name, 0o666 & ~self._current_umask())
             os.replace(tmp_name, self.path)
         except Exception:
             try:

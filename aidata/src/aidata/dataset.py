@@ -49,7 +49,8 @@ class AIDATADataset(Dataset):
         return self._reader
 
     def _ensure_reader(self) -> None:
-        _require_torch()
+        if self.return_tensors:
+            _require_torch()
         worker_id = -1
         try:
             from torch.utils.data import get_worker_info
