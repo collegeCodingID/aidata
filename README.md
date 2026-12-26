@@ -51,6 +51,12 @@ AIDATA focuses on that layer. It is **not** a replacement for NumPy, pandas, Par
 
 ### Core
 
+currently use this
+
+```bash
+pip install git+https://github.com/collegeCodingID/aidata.git
+```
+
 ```bash
 pip install aidata
 ```
